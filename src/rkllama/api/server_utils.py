@@ -422,7 +422,7 @@ class ChatEndpointHandler(EndpointHandler):
 
                     # Final check for tool calls in the complete response
                     if tools:
-                        json_tool_calls = get_tool_calls("".join(final_response_tokens))
+                        json_tool_calls = get_tool_calls("".join(final_response_tokens), tools)  # [patched: infer tool name from parameters]
                         
                         # Last check for non standard <tool_call> token and tools calls only when finished before the wait token time
                         if len(final_response_tokens) < max_token_to_wait_for_tool_call:
@@ -539,7 +539,7 @@ class ChatEndpointHandler(EndpointHandler):
         metrics["eval"] = eval
         
         format_data = None
-        tool_calls = get_tool_calls(complete_text) if tools else None
+        tool_calls = get_tool_calls(complete_text, tools) if tools else None  # [patched: infer tool name from parameters]
         if format_spec and complete_text and not tool_calls:
             success, parsed_data, error, cleaned_json = validate_format_response(complete_text, format_spec)
             if success and parsed_data:

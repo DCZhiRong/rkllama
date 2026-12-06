@@ -1196,9 +1196,9 @@ def get_tool_calls_xml(text):
     return calls
 
 
-def get_tool_calls(response):
+def get_tool_calls(response, tools=None):
     """ Get all the tool calls indicated by the LLM in the response """
-    
+
     # We try the standard form first
     tool_calls = get_tool_calls_standard(response)
 
@@ -1206,7 +1206,45 @@ def get_tool_calls(response):
         # No standard format tool call found. Search for more generic way
         tool_calls = get_tool_calls_generic(response)
 
+    if not tool_calls and tools and "<parameter=" in response:
+        tool_calls = infer_xml_tool_calls(response, tools)
+
     return tool_calls
+
+
+# [patched: infer tool name from parameters]
+def infer_xml_tool_calls(text, tools):
+    """<tool_call><parameter=k>v</parameter>...</tool_call> with no <function=...> line:
+    pick the one tool whose parameters match the ones given."""
+    calls = []
+    blocks = re.findall(r"<tool_call>(.*?)(?:</tool_call>|$)", text, re.DOTALL) or [text]
+    for block in blocks:
+        args = {}
+        for key, value in re.findall(r"<parameter=([^>\s]+)\s*>(.*?)(?:</parameter>|(?=<parameter=)|(?=</function>)|$)", block, re.DOTALL):
+            value = value.strip()
+            try:
+                args[key.strip()] = json.loads(value)
+            except (json.JSONDecodeError, ValueError):
+                args[key.strip()] = value
+        if not args:
+            continue
+        given = set(args)
+        best, best_score, tie = None, -1, False
+        for tool in tools or []:
+            fn = (tool or {}).get("function", tool) or {}
+            params = fn.get("parameters") or {}
+            props = set((params.get("properties") or {}).keys())
+            required = set(params.get("required") or [])
+            if not given <= props or not required <= given:
+                continue
+            score = len(given & props)
+            if score > best_score:
+                best, best_score, tie = fn.get("name"), score, False
+            elif score == best_score:
+                tie = True
+        if best and not tie:
+            calls.append({"function": {"name": best, "arguments": args}})
+    return calls
 
 
 def get_base64_image_from_pil(image: Image.Image, output_format) -> str:
