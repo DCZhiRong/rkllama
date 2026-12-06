@@ -1172,8 +1172,28 @@ def get_tool_calls_standard(response):
       # tool_calls += [{ "function": json.loads(tool) } for tool in tools.split('\n') if tool]
       # To make more smartt LLM in case LLM response inside <tool_call><t/ool_call> but with an extra word. 
       # For example: <tool_call> Output : {"name": <function_name>, "arguments": <dictionary_of_argument_name_value>} </tool_call>
-      tool_calls += get_tool_calls_generic(tools) 
+      found = get_tool_calls_generic(tools)
+      if not found:
+          found = get_tool_calls_xml(tools)
+      tool_calls += found
     return tool_calls
+
+
+# [patched: qwen3.5 xml tool calls]
+def get_tool_calls_xml(text):
+    """Parse Qwen3.5 / Qwen3-Coder style tool calls:
+    <function=NAME><parameter=KEY>VALUE</parameter>...</function>"""
+    calls = []
+    for name, body in re.findall(r"<function=([^>\s]+)\s*>(.*?)(?:</function>|$)", text, re.DOTALL):
+        args = {}
+        for key, value in re.findall(r"<parameter=([^>\s]+)\s*>(.*?)(?:</parameter>|(?=<parameter=)|$)", body, re.DOTALL):
+            value = value.strip()
+            try:
+                args[key.strip()] = json.loads(value)   # numbers, booleans, lists, objects
+            except (json.JSONDecodeError, ValueError):
+                args[key.strip()] = value
+        calls.append({"function": {"name": name.strip(), "arguments": args}})
+    return calls
 
 
 def get_tool_calls(response):

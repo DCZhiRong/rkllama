@@ -430,10 +430,11 @@ class ChatEndpointHandler(EndpointHandler):
                                 tool_calls = True
 
                     # If tool calls detected, send them as final response
-                    if tools and tool_calls:
+                    if tools and tool_calls and json_tool_calls:  # [patched: qwen3.5 xml tool calls]
                         chunk_tool_call = cls.format_streaming_chunk(model_name=model_name, token=json_tool_calls, tool_calls=tool_calls)
                         yield f"{json.dumps(chunk_tool_call)}\n"
-                    elif len(final_response_tokens)  < max_token_to_wait_for_tool_call: 
+                    elif len(final_response_tokens)  < max_token_to_wait_for_tool_call or tool_calls:
+                        tool_calls = False 
                         for temp_token in response_tokens:
                               time.sleep(0.1) # Simulate delay to stream previos tokens
                               chunk = cls.format_streaming_chunk(model_name=model_name, token=temp_token,tool_calls=tool_calls)
