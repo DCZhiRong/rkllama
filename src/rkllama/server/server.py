@@ -109,7 +109,17 @@ MIROSTAT_ETA={rkllama.config.get("model", "default_mirostat_eta")}
         f.write(struct_modelfile)
 
 
-def load_model(model_name, huggingface_path=None, system="", From=None, request_options=None, loaded_by=None):
+# [patched: serialize model loading]
+import threading as _threading
+_LOAD_LOCK = _threading.Lock()
+def load_model(model_name, *args, **kwargs):
+    with _LOAD_LOCK:
+        if variables.worker_manager_rkllm.exists_model_loaded(model_name):
+            return None, None
+        return _load_model_unlocked(model_name, *args, **kwargs)
+
+
+def _load_model_unlocked(model_name, huggingface_path=None, system="", From=None, request_options=None, loaded_by=None):
 
     # Auto-detect caller from request headers if not explicitly provided
     if loaded_by is None:
