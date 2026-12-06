@@ -41,7 +41,7 @@ class RKLLM(object):
         self.rkllm_param.mirostat_eta = float(options.get("mirostat_eta", rkllama.config.get("model", "default_mirostat_eta")))
 
         # Fixme: these parameters are not used in the current implementation, but they are set to default values
-        self.rkllm_param.skip_special_token = True
+        self.rkllm_param.skip_special_token = str(options.get("skip_special_token", "true")).strip().strip('"').lower() not in ("false", "0", "no")  # [patched: gemma4 thinking markers]
         self.rkllm_param.n_keep = 0
         self.rkllm_param.is_async = False
         self.rkllm_param.ignore_eos_token = False

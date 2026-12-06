@@ -10,6 +10,23 @@ last_embeddings = []
 global_metrics = []
 
 
+# [patched: gemma4 thinking markers]
+_gemma_state = {"after_channel": False}
+def _gemma_map(t):
+    if "<|channel>" in t:
+        _gemma_state["after_channel"] = True
+        t = t.replace("<|channel>", "<think>")
+    elif _gemma_state["after_channel"]:
+        _gemma_state["after_channel"] = False
+        if t.strip() == "thought":
+            return ""
+        if t.startswith("thought"):
+            t = t[len("thought"):]
+    t = t.replace("<channel|>", "</think>")
+    for tok in ("<turn|>", "<|turn>", "<eos>", "<bos>", "<end_of_turn>"):
+        t = t.replace(tok, "")
+    return t
+
 # Definir la fonction de rappel
 def callback_impl(result, userdata, status):
     global split_byte_data, global_status, global_text, last_embeddings, global_metrics
@@ -54,6 +71,7 @@ def callback_impl(result, userdata, status):
                 # Now safely concatenate
                 try:
                     decoded_text = (split_byte_data + text_bytes).decode('utf-8')
+                    decoded_text = _gemma_map(decoded_text)  # [patched: gemma4 thinking markers]
                     global_text.append(decoded_text)
                     print(decoded_text, end='')
                     split_byte_data = bytes(b"")
